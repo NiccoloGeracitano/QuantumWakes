@@ -1,0 +1,12 @@
+# simulation output
+results/
+*.bin
+*.vtu
+*.vtk
+*.msh
+# CPL build products
+.cpl/
+*.o
+cpl/quantumwakes
+# OS
+.DS_Store

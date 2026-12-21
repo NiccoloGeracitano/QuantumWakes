@@ -1,0 +1,95 @@
+// ============================================================================
+//  Mesh, absorbing layer and the variational forms of the stationary problem
+//  (3.6) written for the scattered field Psi = A + iB = psi - exp(ikx):
+//
+//    0 = -Lap A + V A + V cos(kx) + (A^2+B^2 + 2(A cos(kx) + B sin(kx)))(A + cos(kx))
+//        - k^2 A + sigma B                                        =: G1([A,B],k)
+//    0 = -Lap B + V B + V sin(kx) + (A^2+B^2 + 2(A cos(kx) + B sin(kx)))(B + sin(kx))
+//        - k^2 B - sigma A                                        =: G2([A,B],k)
+//
+//  with A = B = 0 enforced by the absorbing layer sigma near the boundary.
+// ============================================================================
+load "UMFPACK64"
+load "iovtk"
+
+// structured mesh of right-angled triangles with cathetus h
+int nx = lrint((xl + xr)/h), ny = lrint(2.*yl/h);
+mesh Th = square(nx, ny, [-xl + (xl + xr)*x, -yl + 2.*yl*y]);
+
+fespace Xh(Th, P1);
+fespace XXh(Th, [P1, P1]);
+
+include "shapes.idp"
+
+// absorbing layer sigma_ff: 0 in the physical region, tanh growth outside
+Xh sigma = 0.5*(1. - 0.5*(1. + tanh(asp*(x + xl - Lsx)))     // inlet
+                    *0.5*(1. + tanh(0.5*asp*(xr - Lso - x))) // outlet
+                    *0.5*(1. + tanh(asp*(y + yl - Lsy)))     // bottom
+                    *0.5*(1. + tanh(asp*(yl - Lsy - y))));   // top
+
+real k = k0;                        // inflow wavenumber (continuation parameter)
+XXh [A, B], [Ap, Bp], [tA, tB];     // unknown, current iterate, test function
+
+// L2 inner product on [A,B]
+varf vmass([A, B], [tA, tB]) = int2d(Th)(A*tA + B*tB);
+matrix Mass = vmass(XXh, XXh);
+
+// residual G([Ap,Bp], k), Eq. (3.6)
+varf vG([A, B], [tA, tB]) =
+    int2d(Th)( dx(Ap)*dx(tA) + dy(Ap)*dy(tA) + dx(Bp)*dx(tB) + dy(Bp)*dy(tB)
+             + (V - k*k)*(Ap*tA + Bp*tB) + sigma*(Bp*tA - Ap*tB)
+             + V*(cos(k*x)*tA + sin(k*x)*tB)
+             + (Ap*Ap + Bp*Bp + 2.*(Ap*cos(k*x) + Bp*sin(k*x)))
+               *((Ap + cos(k*x))*tA + (Bp + sin(k*x))*tB) );
+
+// Jacobian G_[A,B] at [Ap,Bp], Eq. (3.11)
+varf vJ([A, B], [tA, tB]) =
+    int2d(Th)( dx(A)*dx(tA) + dy(A)*dy(tA) + dx(B)*dx(tB) + dy(B)*dy(tB)
+             + (V - k*k)*(A*tA + B*tB) + sigma*(B*tA - A*tB)
+             + (Ap*Ap + Bp*Bp + 2.*(Ap*cos(k*x) + Bp*sin(k*x)))*(A*tA + B*tB)
+             + (2.*(A*Ap + B*Bp) + 2.*(A*cos(k*x) + B*sin(k*x)))
+               *((Ap + cos(k*x))*tA + (Bp + sin(k*x))*tB) );
+
+// parameter derivative G_k at [Ap,Bp], Eq. (3.11)
+varf vGk([A, B], [tA, tB]) =
+    int2d(Th)( -2.*k*(Ap*tA + Bp*tB)
+             + V*x*(-sin(k*x)*tA + cos(k*x)*tB)
+             + (Ap*Ap + Bp*Bp + 2.*(Ap*cos(k*x) + Bp*sin(k*x)))*x*(-sin(k*x)*tA + cos(k*x)*tB)
+             + 2.*x*(-Ap*sin(k*x) + Bp*cos(k*x))
+               *((Ap + cos(k*x))*tA + (Bp + sin(k*x))*tB) );
+
+// L2 norm of a vector of [P1,P1] coefficients
+func real normL2(real[int] & w) { real[int] Mw = Mass*w; return sqrt(w'*Mw); }
+
+// Newton-Raphson iterations (3.7) at fixed k, starting from the current [A,B]
+matrix J;
+func int newton()
+{
+  for (int it = 0; it < 50; it++) {
+    Ap[] = A[];
+    real[int] G = vG(0, XXh);
+    J = vJ(XXh, XXh); set(J, solver = sparsesolver);
+    real[int] w = J^-1*G;
+    A[] -= w;
+    real err = normL2(w);
+    cout << "  Newton " << it << "  ||w||_L2 = " << err << endl;
+    if (err < tolnew) return it + 1;
+  }
+  cout << "Newton did not converge" << endl; exit(1);
+}
+
+// density |psi|^2 of the total wavefunction for the current [A,B]
+Xh rho;
+func int updaterho() { rho = (A + cos(k*x))^2 + (B + sin(k*x))^2; return 0; }
+
+// write a base state: k on the first line, then the [A,B] coefficients;
+// the density is also written as a P1 field (for plotting) and in VTK format
+func int savestate(string name)
+{
+  { ofstream f(outdir + "/" + name + ".txt"); f.precision(16); f << k << endl; f << A[] << endl; }
+  updaterho();
+  { ofstream f(outdir + "/" + name + "_rho.txt"); f.precision(8); f << rho[] << endl; }
+  Xh rePsi = A, imPsi = B;
+  savevtk(outdir + "/" + name + ".vtu", Th, rho, rePsi, imPsi, dataname = "rho rePsi imPsi");
+  return 0;
+}

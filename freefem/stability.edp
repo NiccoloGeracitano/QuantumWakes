@@ -1,0 +1,103 @@
+// ============================================================================
+//  QuantumWakes -- Bogoliubov-de Gennes stability of a stationary state
+//
+//    FreeFem++ stability.edp [-shape ...] [-preset ...] [-bf BF_fold.txt] [-k 0.265]
+//
+//  Loads a base state Psi_b = A + iB written by continuation.edp (optionally
+//  re-converged with Newton at the wavenumber given by -k) and solves the
+//  generalized eigenvalue problem (3.14) for the perturbations (P, Q) of
+//  Eq. (3.13), with Psi = Psi_b + P exp(lambda t) + conj(Q) exp(conj(lambda) t):
+//
+//    lambda P = -i [ (-Lap + V - k^2 - i sigma) P + (2|psi_b|^2 - 1) P + psi_b^2 Q ]
+//    lambda Q = +i [ (-Lap + V - k^2 + i sigma) Q + (2|psi_b|^2 - 1) Q + conj(psi_b)^2 P ]
+//
+//  where psi_b = Psi_b + exp(ikx) [so that 2|psi_b|^2 - 1 = 2|Psi_b|^2 +
+//  2 Psi_b e^{-ikx} + 2 conj(Psi_b) e^{ikx} + 1 and psi_b^2 = Psi_b^2 +
+//  2 Psi_b e^{ikx} + e^{2ikx}, as in (3.13)].  Re(lambda) > 0: unstable.
+//  The adjoint modes solve M^H y = conj(lambda) B^H y, Eq. (3.15), i.e. they
+//  are the left eigenvectors of the pencil (M, B).  Eigenvalues are computed
+//  with ARPACK in shift-invert mode around -shift.
+// ============================================================================
+include "params.idp"
+include "common.idp"
+
+{ ifstream f(outdir + "/" + bf); f >> k; f >> A[]; }
+real kfix = getARGV("-k", -1.);
+if (kfix > 0) { k = kfix; newton(); }
+cout << "QuantumWakes stability: shape=" << shape << ", k = " << k << " (Ma = " << sqrt(2.)*k << ")" << endl;
+
+string tag = "k" + k;
+string mdir = outdir + "/modes_" + tag;
+exec("mkdir -p " + mdir);
+
+// base flow (scattered field) as a complex P1 function, incoming wave exact
+Xh<complex> Pb = A + 1i*B;
+func ek = exp(1i*k*x);
+
+XXh<complex> [P, Q], [tP, tQ];
+complex sh = shift;
+
+// M - shift*B, Eq. (3.14) multiplied so that the eigenvalue is lambda itself
+varf vM([P, Q], [tP, tQ]) = int2d(Th)(
+    - sh*(P*tP + Q*tQ)
+    - 1i*( dx(P)*dx(tP) + dy(P)*dy(tP) + (V - k*k)*P*tP
+         + (2.*(Pb + ek)*conj(Pb + ek) - 1.)*P*tP + (Pb + ek)*(Pb + ek)*Q*tP ) - sigma*P*tP
+    + 1i*( dx(Q)*dx(tQ) + dy(Q)*dy(tQ) + (V - k*k)*Q*tQ
+         + (2.*(Pb + ek)*conj(Pb + ek) - 1.)*Q*tQ + conj(Pb + ek)*conj(Pb + ek)*P*tQ ) - sigma*Q*tQ );
+varf vB([P, Q], [tP, tQ]) = int2d(Th)(P*tP + Q*tQ);
+
+matrix<complex> OP = vM(XXh, XXh, solver = sparsesolver);
+matrix<complex> BB = vB(XXh, XXh, solver = CG);
+
+// ------------------------------------------------------------- direct modes
+complex[int] ev(nev);
+XXh<complex>[int] [eP, eQ](nev);
+int nconv = EigenValue(OP, BB, sigma = sh, value = ev, vector = eP, tol = 1e-10, maxit = 0, ncv = ncv);
+nconv = min(nconv, nev);
+
+// ------------------------------------------------------------ adjoint modes
+matrix<complex> OPa = OP';                 // Hermitian transpose: M^H - conj(shift) B
+set(OPa, solver = sparsesolver);
+complex[int] eva(nev);
+XXh<complex>[int] [aP, aQ](nev);
+int nconva = EigenValue(OPa, BB, sigma = conj(sh), value = eva, vector = aP, tol = 1e-10, maxit = 0, ncv = ncv);
+nconva = min(nconva, nev);
+
+// ------------------------------------------------------------------ output
+// index of the eigenvalue with the largest real part
+func int leading(complex[int] & e, int nc)
+{
+  int imax = 0;
+  for (int i = 1; i < nc; i++) if (real(e[i]) > real(e[imax])) imax = i;
+  return imax;
+}
+int id = leading(ev, nconv), ia = leading(eva, nconva);
+
+{
+  ofstream f(mdir + "/spectrum.txt"); f.precision(10);
+  f << "# k = " << k << "  Ma = " << sqrt(2.)*k << endl << "# direct: Re(lambda) Im(lambda)" << endl;
+  for (int i = 0; i < nconv; i++) f << real(ev[i]) << " " << imag(ev[i]) << endl;
+  f << "# adjoint: Re(lambda) Im(lambda)" << endl;
+  for (int i = 0; i < nconva; i++) f << real(eva[i]) << " " << imag(eva[i]) << endl;
+}
+
+// normalise int |P|^2 + |Q|^2 = 1, report the Krein integral int |P|^2 - |Q|^2,
+// write |P|^2, |Q|^2 and Re/Im of P in VTK and as P1 fields
+XXh<complex> [mP, mQ];                     // mode being written
+func int savemode(string name)
+{
+  real nrm = sqrt(int2d(Th)(abs(mP)^2 + abs(mQ)^2));
+  Xh rP = real(mP)/nrm, iP = imag(mP)/nrm, rQ = real(mQ)/nrm, iQ = imag(mQ)/nrm;
+  Xh P2 = rP^2 + iP^2, Q2 = rQ^2 + iQ^2;
+  real krein = int2d(Th)(P2 - Q2);
+  savevtk(mdir + "/" + name + ".vtu", Th, P2, Q2, rP, iP, dataname = "absP2 absQ2 reP imP");
+  { ofstream f(mdir + "/" + name + "_absP2.txt"); f.precision(8); f << P2[] << endl; }
+  { ofstream f(mdir + "/" + name + "_absQ2.txt"); f.precision(8); f << Q2[] << endl; }
+  cout << "  " << name << ": Krein integral int(|P|^2-|Q|^2) = " << krein << endl;
+  { ofstream f(mdir + "/spectrum.txt", append); f << "# " << name << " Krein integral " << krein << endl; }
+  return 0;
+}
+cout << "leading direct  eigenvalue: " << ev[id] << endl;
+cout << "leading adjoint eigenvalue: " << eva[ia] << endl;
+[mP, mQ] = [eP[id], eQ[id]]; savemode("direct");
+[mP, mQ] = [aP[ia], aQ[ia]]; savemode("adjoint");

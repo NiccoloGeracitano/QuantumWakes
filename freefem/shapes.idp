@@ -1,0 +1,16 @@
+// ============================================================================
+//  Obstacle potential V(x,y), centred at the origin.
+//  A new obstacle only requires one new line here (and the same line in
+//  cpl/quantumwakes.cpl): the rest of the toolbox is independent of V.
+// ============================================================================
+func Vdisk    = V0*exp(-(x^2 + y^2)/d^2);                 // Gaussian disk (paper)
+func Vellipse = V0*exp(-(x^2/ax^2 + y^2/ay^2));           // ellipse
+func Vsquare  = V0*exp(-max(abs(x), abs(y))^2/d^2);       // square
+func Vcustom  = V0*exp(-((x/ax)^4 + (y/ay)^4));           // <-- your own V(x,y) here
+
+Xh V;                                                     // P1 interpolant of V
+if      (shape == "disk")    V = Vdisk;
+else if (shape == "ellipse") V = Vellipse;
+else if (shape == "square")  V = Vsquare;
+else if (shape == "custom")  V = Vcustom;
+else { cout << "unknown shape: " << shape << endl; exit(1); }

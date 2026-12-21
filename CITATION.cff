@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use QuantumWakes, please cite the accompanying article."
+title: "QuantumWakes: continuation, Bogoliubov-de Gennes stability and time-dependent simulations of open quantum flows"
+authors:
+  - family-names: Geracitano
+    given-names: Niccolò
+  - family-names: Viola
+    given-names: Francesco
+  - family-names: Luchini
+    given-names: Paolo
+  - family-names: Citro
+    given-names: Vincenzo
+license: MIT
+preferred-citation:
+  type: article
+  title: "A computational framework for steady-state continuation and Bogoliubov-de Gennes stability analysis of open quantum flows"
+  authors:
+    - family-names: Geracitano
+      given-names: Niccolò
+    - family-names: Viola
+      given-names: Francesco
+    - family-names: Luchini
+      given-names: Paolo
+    - family-names: Citro
+      given-names: Vincenzo
+  journal: "Computer Physics Communications"
+  notes: "Submitted"

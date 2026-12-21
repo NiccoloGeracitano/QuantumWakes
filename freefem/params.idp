@@ -1,0 +1,47 @@
+// ============================================================================
+//  QuantumWakes -- parameters (non-dimensional units: lengths in
+//  healing lengths xi, potential in units of the chemical potential mu).
+//  Every value can be overridden from the command line, e.g.
+//      FreeFem++ continuation.edp -shape square -k0 0.12 -preset paper
+// ============================================================================
+include "getARGV.idp"
+
+// ---------------------------------------------------------------- obstacle
+string shape = getARGV("-shape", "disk");   // disk | ellipse | square | custom
+real V0 = getARGV("-V0", 1.25);             // potential intensity V0/mu
+real d  = getARGV("-d", 4.);                // disk radius alpha = d/xi, square half-size
+real ax = getARGV("-ax", 2.);               // ellipse semi-axis along the flow
+real ay = getARGV("-ay", 6.);               // ellipse semi-axis across the flow
+
+// ------------------------------------------------------------ domain, mesh
+// preset "paper": D = [-60,320] x [-80,80]; "demo": a smaller box
+string preset = getARGV("-preset", "demo");
+real xl = 40., xr = 120., yl = 50.;          // domain [-xl, xr] x [-yl, yl]
+if (preset == "paper") { xl = 60.; xr = 320.; yl = 80.; }
+xl = getARGV("-xl", xl); xr = getARGV("-xr", xr); yl = getARGV("-yl", yl);
+real h = getARGV("-h", 0.4);                 // cathetus of the right triangles
+
+// ------------------------------------------------------ absorbing layer
+// sigma_ff = 0 inside the physical region and rises with a tanh profile to
+// ~0.5 within Lsx (inlet), Lsy (top/bottom) and Lso (outlet) of the boundary
+real Lsx = getARGV("-Lsx", 8.), Lso = getARGV("-Lso", 12.), Lsy = getARGV("-Lsy", 8.);
+real asp = getARGV("-asp", 0.15);           // steepness of the tanh ramps
+
+// ------------------------------------------------------------ continuation
+real k0     = getARGV("-k0", 0.10);         // starting inflow wavenumber (Ma = sqrt(2) k)
+real ds     = getARGV("-ds", 1.0);          // initial arclength step
+real dsmax  = getARGV("-dsmax", 5.0);
+real dsmin  = getARGV("-dsmin", 1e-3);
+int  nsteps = getARGV("-nsteps", 300);      // maximum number of continuation steps
+real kstop  = getARGV("-kstop", 0.02);      // stop once k < kfold - kstop on the return branch
+real tolnew = getARGV("-tol", 1e-8);        // Newton tolerance (L2 norm of the increment)
+int  nsave  = getARGV("-nsave", 5);         // save a base state every nsave steps
+real yp     = getARGV("-yp", (shape == "ellipse" ? ay : d) + 2.);  // probe Psi(0, yp)
+
+// --------------------------------------------------------------- stability
+real shift = getARGV("-shift", 1e-4);       // ARPACK shift (eigenvalues closest to it)
+int  nev   = getARGV("-nev", 10);
+int  ncv   = getARGV("-ncv", 40);
+string bf  = getARGV("-bf", "BF_fold.txt"); // base state analysed by stability.edp
+
+string outdir = getARGV("-out", "results/" + shape + "_" + preset);

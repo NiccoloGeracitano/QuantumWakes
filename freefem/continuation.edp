@@ -1,0 +1,113 @@
+// ============================================================================
+//  QuantumWakes -- stationary states and pseudo-arclength continuation
+//  (Algorithm 1 of the paper)
+//
+//    FreeFem++ continuation.edp [-shape disk|ellipse|square|custom]
+//                               [-preset demo|paper] [-k0 0.1] [-ds 1] ...
+//
+//  1. Newton-Raphson iterations (3.7) for the stationary state at k = k0,
+//     starting from the Thomas-Fermi guess psi = sqrt(max(1-V,0)) exp(ikx);
+//  2. tangent vector (3.10);
+//  3. predictor along the tangent + Newton on the augmented system (3.8);
+//  4. repeat, following the branch through the fold k = kc, where steady
+//     states cease to exist.
+//
+//  Output (in outdir): branch.txt (step, k, Ma, Re Psi(0,yp), ||Psi||_L2, ds),
+//  BF_<step>.txt every nsave steps, BF_fold.txt at the largest k, mesh.msh.
+// ============================================================================
+include "params.idp"
+include "common.idp"
+
+exec("mkdir -p " + outdir);
+savemesh(Th, outdir + "/mesh.msh");
+cout << "QuantumWakes continuation: shape=" << shape << ", preset=" << preset
+     << ", " << XXh.ndof << " dofs, sigma_max=" << sigma[].max << endl;
+
+int n = XXh.ndof;
+
+// ---------------------------------------------- 1. Newton at k = k0 (3.7)
+{
+  Xh sTF = sqrt(max(1. - V, 0.));                        // Thomas-Fermi amplitude
+  [A, B] = [(sTF - 1.)*cos(k*x), (sTF - 1.)*sin(k*x)];
+}
+newton();
+
+// ------------------------------------------------------ 2. tangent (3.10)
+Ap[] = A[];
+J = vJ(XXh, XXh); set(J, solver = sparsesolver);
+real[int] Gk = vGk(0, XXh);
+real[int] phi = J^-1*Gk;
+real kdot = 1./sqrt(1. + normL2(phi)^2);
+real[int] udot = -kdot*phi;
+
+// ------------------------------------------------------- output
+real kfold = k;
+real[int] ufold = A[];
+func real probe() { return A(0., yp); }
+func int writebranch(int j) {
+  ofstream f(outdir + "/branch.txt", append); f.precision(12);
+  f << j << " " << k << " " << sqrt(2.)*k << " " << probe() << " " << normL2(A[]) << " " << ds << endl;
+  return 0;
+}
+{ ofstream f(outdir + "/branch.txt"); f << "# step k Ma RePsi(0," << yp << ") normL2(Psi) ds" << endl; }
+writebranch(0); savestate("BF_0");
+
+// ------------------------------------------------ 3-4. continuation loop
+real[int] u0(n), w(n + 1), rhs(n + 1), Mudot(n);
+real k0old;
+for (int j = 1; j <= nsteps; j++) {
+  u0 = A[]; k0old = k;
+  bool converged = false;
+  int nit = 0;
+  matrix Jaug;
+  while (!converged) {
+    A[] = u0 + ds*udot; k = k0old + ds*kdot;               // predictor
+    Mudot = Mass*udot;
+    for (nit = 0; nit < 10; nit++) {                       // corrector, Eq. (3.8)
+      Ap[] = A[];
+      real[int] G = vG(0, XXh);
+      J = vJ(XXh, XXh);
+      Gk = vGk(0, XXh);
+      real[int] du = A[] - u0;
+      real N = du'*Mudot + (k - k0old)*kdot - ds;           // arclength equation
+      rhs = [G, N];
+      Jaug = [[J, Gk], [Mudot', kdot]];
+      set(Jaug, solver = sparsesolver);
+      w = Jaug^-1*rhs;
+      real[int] wu = w(0:n-1);
+      A[] -= wu; k -= w(n);
+      real err = sqrt(normL2(wu)^2 + w(n)^2);
+      if (err < tolnew) { converged = true; break; }
+      if (err > 1e3 || nit == 9) break;
+    }
+    if (!converged) {                                     // retry with a shorter step
+      ds /= 2.;
+      cout << "  step " << j << ": no convergence, ds -> " << ds << endl;
+      if (ds < dsmin) { cout << "ds < dsmin: stopping" << endl; exit(1); }
+    }
+  }
+
+  // new tangent from the bordered system [[G_u, G_k], [udot', kdot]] [u';k'] = [0;1]:
+  // it keeps the orientation of the branch through the fold
+  rhs = 0.; rhs(n) = 1.;
+  w = Jaug^-1*rhs;
+  udot = w(0:n-1); kdot = w(n);
+  real nrm = sqrt(normL2(udot)^2 + kdot^2);
+  udot /= nrm; kdot /= nrm;
+
+  writebranch(j);
+  cout << "step " << j << "  k = " << k << "  Ma = " << sqrt(2.)*k << "  Newton its = " << nit + 1
+       << "  ds = " << ds << endl;
+  if (j % nsave == 0) savestate("BF_" + j);
+  if (k > kfold) { kfold = k; ufold = A[]; }
+  if (k < kfold - kstop) break;                           // well past the fold
+  if (nit <= 4) ds = min(1.5*ds, dsmax);                  // step-size control: aim at
+  if (nit >= 7) ds = max(ds/1.5, dsmin);                  // ~5 Newton iterations per step
+}
+bool turned = (k < kfold);                              // has the branch folded back?
+A[] = ufold; k = kfold; savestate("BF_fold");          // state at the largest k
+if (turned) {
+  cout << "fold at k_c = " << kfold << "  (Ma_c = " << sqrt(2.)*kfold << ")" << endl;
+  ofstream f(outdir + "/fold.txt"); f.precision(12); f << kfold << " " << sqrt(2.)*kfold << endl;
+} else
+  cout << "no fold within " << nsteps << " steps: largest k = " << kfold << " (increase -nsteps)" << endl;

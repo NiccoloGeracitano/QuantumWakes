@@ -32,7 +32,8 @@ The examples use a disk, an ellipse and a square, with $V_0 = 1.25$ and the defa
 $[-40, 120] \times [-50, 50]$.
 
 **Fold of the steady branch** (`freefem/continuation.edp`). Steady wakes are followed in $k$ up
-to the critical wavenumber $k_c$, where the branch folds back.
+to the critical wavenumber $k_c$, where the branch folds back. The vertical axis is the $L^2$ norm
+of the scattered field $\Psi_b$ of the steady state.
 
 ![Steady branches and folds for the three obstacles](docs/figures/folds.png)
 

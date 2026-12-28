@@ -40,8 +40,8 @@ real yp     = getARGV("-yp", (shape == "ellipse" ? ay : d) + 2.);  // probe Psi(
 
 // --------------------------------------------------------------- stability
 real shift = getARGV("-shift", 1e-4);       // ARPACK shift (eigenvalues closest to it)
-int  nev   = getARGV("-nev", 10);
-int  ncv   = getARGV("-ncv", 40);
+int  nev   = getARGV("-nev", 40);
+int  ncv   = getARGV("-ncv", 100);
 string bf  = getARGV("-bf", "BF_fold.txt"); // base state analysed by stability.edp
 
 string outdir = getARGV("-out", "results/" + shape + "_" + preset);

@@ -37,12 +37,12 @@ FreeFem++ -nw stability.edp    -shape disk -bf BF_<j>.txt -k 0.265  # any saved 
 | `-tol` | 1e-8 | Newton tolerance on the $L^2$ norm of the increment |
 | `-nsteps -kstop -nsave` | 300, 0.02, 5 | maximum number of steps; stop once $k$ is below $k_c$ by more than `kstop`; save every nsave steps |
 | `-bf -k` | `BF_fold.txt` | base state analysed by `stability.edp`; optional re-convergence at wavenumber $k$ |
-| `-shift -nev -ncv` | 1e-4, 10, 40 | ARPACK shift, number of eigenvalues, Krylov dimension |
+| `-shift -nev -ncv` | 1e-4, 40, 100 | ARPACK shift, number of eigenvalues, Krylov dimension |
 | `-out` | `results/<shape>_<preset>` | output folder |
 
 `stability.edp` computes the `-nev` eigenvalues closest to `-shift` and reports the one with the
-largest real part among them. On large domains, or far past the fold, increase `-nev` or move
-`-shift` to make sure that the most unstable mode is included.
+largest real part among them. On domains larger than that of the paper, or far past the fold,
+increase `-nev` and `-ncv`, or move `-shift`, to make sure that the most unstable mode is included.
 
 ## Output
 

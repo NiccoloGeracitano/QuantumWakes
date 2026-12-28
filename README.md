@@ -85,3 +85,8 @@ enlarge the domain as well.
 
 If you use these codes, please cite the article above (see [CITATION.cff](CITATION.cff)).
 The code is released under the [MIT license](LICENSE).
+
+## Contact
+
+For questions about the codes, write to Niccolò Geracitano (niccolo.geracitano@gssi.it) or open
+an issue on this page.

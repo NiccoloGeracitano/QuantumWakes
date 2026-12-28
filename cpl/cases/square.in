@@ -7,4 +7,4 @@ Tsave=4
 outdir=results/square
 
 ! Square obstacle: half-size 4, intensity 1.25.
-! Demo box at Mach 0.43, about 0.02 in k above the fold of this box (k_c 0.282).
+! Demo box at Mach 0.43, about 0.02 in k above the fold of this box (k_c 0.283).

@@ -38,7 +38,9 @@ of the scattered field $\Psi_b$ of the steady state.
 ![Steady branches and folds for the three obstacles](docs/figures/folds.png)
 
 **Time evolution** (`cpl/quantumwakes.cpl`). Above $k_c$ the obstacle sheds vortex
-pairs. The animation shows the density $\lvert\psi\rvert^2$, with the flow from left to right.
+pairs. The animation shows the density $\lvert\psi\rvert^2$, with the flow from left to right, starting
+at time 500 of the runs in `cpl/cases/`. The colour scale stops at $\lvert\psi\rvert^2 = 0.95$, which hides
+the weak sound waves emitted together with the vortices.
 
 ![Vortex shedding past a disk, an ellipse and a square](docs/figures/shedding.gif)
 

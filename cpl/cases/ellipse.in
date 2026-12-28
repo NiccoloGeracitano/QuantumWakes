@@ -2,10 +2,10 @@ shape=ellipse
 V0=1.25
 ax=2
 ay=6
-k=0.26
+k=0.24
 Tend=1600
 Tsave=4
 outdir=results/ellipse
 
 ! Ellipse elongated across the flow: semi-axes 2 (along x) and 6 (along y), intensity 1.25.
-! Demo box at Mach 0.37, about 0.025 in k above the fold of this box (k_c 0.235).
+! Demo box at Mach 0.34, about 0.005 in k above the fold of this box (k_c 0.235).
